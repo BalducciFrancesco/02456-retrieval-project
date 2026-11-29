@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 
 def scaled_dot_product_attention(q, k, v, mask=None):
@@ -38,7 +39,7 @@ class MultiHeadAttention(nn.Module):
         #  instead of by head  but q,k,v should be grouped by head
         return x.transpose(1, 2)                    # [batch, heads, T, d]
 
-    def forward(self, x: torch.Tensor, attention_mask: torch.Tensor = None):
+    def forward(self, x: torch.Tensor, attention_mask: torch.Tensor = None, output_attentions: bool = False):
         batch, T, _ = x.shape                 # [batch, T, emb_dim]
         q = self.separate_heads(self.W_q(x))  # [batch, heads, T, d]
         k = self.separate_heads(self.W_k(x))  # [batch, heads, T, d]
@@ -48,13 +49,15 @@ class MultiHeadAttention(nn.Module):
         if attention_mask is not None:
             if attention_mask.shape != (batch, T):
                 raise ValueError("attention_mask must have shape (batch, sequence_length)")
-            mask = attention_mask.to(device=x.device)
-            if not mask.any(dim=1).all():
-                raise ValueError("Each sequence must contain at least one non-padding token")
+            # no all-padding check here: it would force a GPU->CPU sync in every layer; pool() checks once
             # mask [batch, T] -> [batch, 1, 1, T], so it covers every head and row
-            mask = mask[:, None, None, :]
+            mask = attention_mask.to(device=x.device, dtype=torch.bool)[:, None, None, :]
         # all heads in one call: the heads dim is just another batch dim
-        projected_v, weights = scaled_dot_product_attention(q, k, v, mask)  # [batch, heads, T, d], [batch, heads, T, T]
+        if output_attentions:
+            projected_v, weights = scaled_dot_product_attention(q, k, v, mask)  # [batch, heads, T, d], [batch, heads, T, T]
+        else:
+            # same maths as above in one fused kernel, without materializing the weights
+            projected_v, weights = F.scaled_dot_product_attention(q, k, v, attn_mask=mask), None
         heads = [projected_v[:, h] for h in range(self.n_heads)]  # n_heads x [batch, T, d]
         z = torch.cat(heads, dim=-1)                               # Concat(head_1..head_h) -> [batch, T, emb_dim]
         return self.W_o(z), weights              # [batch, T, emb_dim], [batch, heads, T, T]

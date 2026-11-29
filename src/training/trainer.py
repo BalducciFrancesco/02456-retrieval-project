@@ -1,5 +1,8 @@
+import os
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")  # tokenizers is used before DataLoader forks its workers
 import random
 import pandas as pd
+from functools import partial
 from itertools import product
 import torch
 import torch.nn as nn
@@ -7,7 +10,7 @@ from datasets import Dataset, concatenate_datasets
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 import torch.nn.functional as F
-from src.retrievers.dpr import DPR
+from src.retrievers.dpr import DPR, tokenize
 from src.retrievers.utils import retrieveQueryAndGetRelevancies
 from src.evaluation.metrics import Evaluate
 
@@ -58,53 +61,63 @@ class Trainer:
     
         if not model.weights_loaded:
             print("DPR training now...")
-            self.fit(model.query_encoder, model.document_encoder, model.Embed, split, params["epochs"], params["lr"], params["batch_size"])
+            self.fit(model, split, params["epochs"], params["lr"], params["batch_size"])
             model.SaveEncoders()
 
         model.BuildIndex()  # skips if already loaded from a saved index
         return model
 
     @staticmethod
-    def collate(batch): # applied to every batch
+    def collate(batch, tokenizer): # applied to every batch, inside the DataLoader workers
         """
-        Turn a batch of (question, [doc1, doc2, ...]) positives into (question, doc),
+        Turn a batch of (question, [doc1, doc2, ...]) positives into tokenized (questions, docs),
         pairing every question with one randomly chosen positive.
         """
         queries = [q for q, _ in batch]
         documents = [random.choice(docs) for _, docs in batch]
-        return queries, documents
+        return tokenize(tokenizer, queries), tokenize(tokenizer, documents)
 
     @staticmethod
-    def fit(query_encoder: nn.Module, document_encoder: nn.Module, embed, split: Dataset, epochs: int, lr: float, batch_size: int):
-        """Contrastive training of both encoders. embed(encoder, texts) -> (B, emb_dim) tokenizes and encodes texts."""
-        lr = float(lr)  
+    def fit(dpr: DPR, split: Dataset, epochs: int, lr: float, batch_size: int):
+        """Contrastive training of both of dpr's encoders."""
+        lr = float(lr)
+        device = torch.device(dpr.cfg.device)
         rows = list(zip(split["question"], split["text"]))
-        loader = DataLoader(rows, batch_size=batch_size, shuffle=True, collate_fn=Trainer.collate)
+        # tokenization runs in worker processes, overlapping with the GPU instead of stalling it
+        loader = DataLoader(rows, batch_size=batch_size, shuffle=True,
+                            collate_fn=partial(Trainer.collate, tokenizer=dpr.tokenizer),
+                            num_workers=4, persistent_workers=True, pin_memory=device.type == "cuda")
 
-        model = nn.ModuleList([query_encoder, document_encoder])
+        model = nn.ModuleList([dpr.query_encoder, dpr.document_encoder])
         model.train()
 
         optimizer = torch.optim.AdamW(model.parameters(), lr=lr)
 
+        # mixed precision on CUDA only: bf16 where the GPU has it (Ampere+, e.g. H100), else fp16 with loss scaling (T4)
+        use_amp = device.type == "cuda"
+        amp_dtype = torch.bfloat16 if use_amp and torch.cuda.get_device_capability(device)[0] >= 8 else torch.float16
+        scaler = torch.amp.GradScaler("cuda", enabled=use_amp and amp_dtype == torch.float16)
+
         for epoch in range(epochs):
-            total_loss = 0.0
+            total_loss = torch.zeros((), device=device)  # summed on the GPU: .item() every step would sync
             # Forward pass
             for queries, documents in tqdm(loader, desc=f"Epoch {epoch + 1}/{epochs}"):
-                queries_embeddings = embed(query_encoder, queries)        # (B, embedding_dim)
-                documents_embeddings = embed(document_encoder, documents) # (B, embedding_dim)
+                with torch.autocast(device.type, dtype=amp_dtype, enabled=use_amp):
+                    queries_embeddings = dpr.Encode(dpr.query_encoder, queries)        # (B, embedding_dim)
+                    documents_embeddings = dpr.Encode(dpr.document_encoder, documents) # (B, embedding_dim)
+
+                    # the positive doc is on the diagonal, everything else is a negative
+                    scores = queries_embeddings @ documents_embeddings.T    # (B, B)
+                    labels = torch.arange(len(scores), device=scores.device)
+                    loss = F.cross_entropy(scores.float(), labels)
 
                 # Compute loss and backpropagate
                 optimizer.zero_grad()
+                scaler.scale(loss).backward()
+                scaler.step(optimizer)
+                scaler.update()
+                total_loss += loss.detach()
 
-                # the positive doc is on the diagonal, everything else is a negative
-                scores = queries_embeddings @ documents_embeddings.T    # (B, B)
-                labels = torch.arange(len(scores), device=scores.device)
-                loss = F.cross_entropy(scores, labels)
-
-                loss.backward()
-                optimizer.step()
-                total_loss += loss.item()
-
-            print(f"Epoch {epoch + 1}: average loss {total_loss / len(loader):.4f}")
+            print(f"Epoch {epoch + 1}: average loss {total_loss.item() / len(loader):.4f}")
 
         model.eval()  # turn dropout off again before the encoders are used for indexing/retrieval

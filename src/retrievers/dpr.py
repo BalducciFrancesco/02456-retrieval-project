@@ -8,6 +8,12 @@ import os
 import pickle
 from src.data_utils.dataset import DocumentDataset, batched
 
+
+def tokenize(tokenizer, texts: list[str]):
+    """Module-level so DataLoader workers can run it without pickling the whole DPR."""
+    return tokenizer(texts, padding=True, truncation=True, max_length=256, return_tensors="pt")
+
+
 class DPR(Retriever):
     def __init__(self, documents: list[dict], index_path: str, cfg: dict, pooling_type: str, weights_path: str) -> None:
         """weights_path: where each encoder's weights are saved, with an {encoder} placeholder (query / document)."""
@@ -41,7 +47,11 @@ class DPR(Retriever):
 
     def Embed(self, encoder, texts: list[str]) -> torch.Tensor:
         """Tokenize texts and run them through an encoder: (len(texts), emb_dim)."""
-        b = self.tokenizer(texts, padding=True, truncation=True, max_length=256, return_tensors="pt").to(self.cfg.device)
+        return self.Encode(encoder, tokenize(self.tokenizer, texts))
+
+    def Encode(self, encoder, batch) -> torch.Tensor:
+        """Run an already tokenized batch through an encoder: (batch, emb_dim)."""
+        b = batch.to(self.cfg.device, non_blocking=True)
         return encoder(b["input_ids"], b["attention_mask"])
 
     def __weights_path(self, encoder_name: str) -> str:
