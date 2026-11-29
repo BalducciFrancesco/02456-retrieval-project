@@ -33,7 +33,7 @@ class Trainer:
             print(f"\n{'=' * 50}\nGrid search trial: {params}")
             model = self.build_dpr(params, "trial", self.corpus.train)
             relevancies = retrieveQueryAndGetRelevancies(model, self.val_queries, k=self.cfg.top_k, batch_size=self.cfg.batch_size)
-            val_scores = Evaluate(relevancies, self.val_queries, k=self.cfg.top_k, batch_size=self.cfg.batch_size)
+            val_scores = Evaluate(relevancies, self.val_queries, k=self.cfg.top_k)
             print(f"Validation results: {val_scores}")
             results.append({**params, **val_scores})
             if val_scores['MRR'] > best_mrr:

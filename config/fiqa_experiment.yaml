@@ -1,6 +1,6 @@
 defaults: # - folder: file.yaml to include under the "folder" named property of cfg
   - _self_  # Hydra magic
-  - dataset: fiqa
+  - dataset: squad
   - retriever: dpr # dpr / tf_idf /bm25
 
 

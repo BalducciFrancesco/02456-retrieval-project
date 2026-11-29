@@ -35,9 +35,9 @@ def main(cfg):
     test_relevancies = retrieveQueryAndGetRelevancies(model, test_queries, k=cfg.top_k, batch_size=cfg.batch_size)
 
     ### Evaluate
-    train_scores = Evaluate(train_relevancies, train_queries, k=cfg.top_k, batch_size=cfg.batch_size)
-    val_scores = Evaluate(val_relevancies, val_queries, k=cfg.top_k, batch_size=cfg.batch_size)
-    test_scores = Evaluate(test_relevancies, test_queries, k=cfg.top_k, batch_size=cfg.batch_size)
+    train_scores = Evaluate(train_relevancies, train_queries, k=cfg.top_k)
+    val_scores = Evaluate(val_relevancies, val_queries, k=cfg.top_k)
+    test_scores = Evaluate(test_relevancies, test_queries, k=cfg.top_k)
 
     print(pd.DataFrame({'train': train_scores, 'val': val_scores, 'test': test_scores}).T)
 
