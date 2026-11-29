@@ -12,9 +12,10 @@ from src.evaluation.metrics import Evaluate
 @hydra.main(config_path='config', config_name='fiqa_experiment.yaml', version_base=None)
 def main(cfg):
     ### Load a dataset
-    corpus = Corpus(dataset_name=cfg.dataset.name, base_dir=f'{cfg.base_path}/retrieval_data')
+    corpus = Corpus(dataset_name=cfg.dataset.name, base_dir=f'{cfg.base_path}/retrieval_data',
+                    subsample=cfg.dataset.get('subsample'))
     train_queries, val_queries, test_queries = corpus.GetQuerySplits()
-    index_path = cfg.retriever.index_path.format(dataset=cfg.dataset.name)
+    index_path = cfg.retriever.index_path.format(dataset=corpus.name)
 
     ### Initialize the model
     match cfg.retriever.method:

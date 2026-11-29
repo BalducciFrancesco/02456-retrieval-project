@@ -1,1 +1,5 @@
 name: 'squad'
+subsample:  # questions kept per split (seeded), matching FiQA's splits so the two datasets are comparable
+  train: 5500
+  validation: 500
+  test: 648

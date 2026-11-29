@@ -47,7 +47,7 @@ class Trainer:
         """Build a DPR with these params and train/index it on split (reusing saved files from an earlier run)."""
         # named by its params, so a rerun reuses saved weights/index
         name = f"{self.cfg.retriever.grid_search.name}_{kind}_e{params['epochs']}_lr{params['lr']}_bs{params['batch_size']}_{params['pooling_type']}"
-        dataset = self.cfg.dataset.name
+        dataset = self.corpus.name
         model = DPR(
             documents=self.corpus.all_documents,
             cfg=self.cfg,

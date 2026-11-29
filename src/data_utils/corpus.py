@@ -7,8 +7,12 @@ from src.data_utils.query import Query
 from src.data_utils.download_retrieval_datasets import get_fiqa_dataset, get_squad_dataset
 
 class Corpus:
-    def __init__(self, dataset_name: str, base_dir: str):
+    def __init__(self, dataset_name: str, base_dir: str, subsample: dict | None = None):
+        """subsample maps a split name to a number of questions to keep (seeded), e.g. {'train': 5500}."""
         self.dataset_name = dataset_name
+        subsample = dict(subsample or {})
+        # name used for saved indexes and weights, so a subsampled corpus never reuses files built on the full one
+        self.name = dataset_name + "".join(f"_{split}{n}" for split, n in subsample.items())
         if not os.path.exists(f'{base_dir}/{self.dataset_name}'):
             raw_data_dir = f'{base_dir}/raw'
             os.makedirs(raw_data_dir, exist_ok=True)
@@ -30,6 +34,11 @@ class Corpus:
 
         if 'test' not in self.ds and 'validation' in self.ds:  # SQuAD's test set is not public
             self.__split_validation()
+
+        # applied after the test split is made, so subsampling never moves a question to another split
+        for split, n in subsample.items():
+            if n < len(self.ds[split]):
+                self.ds[split] = self.ds[split].shuffle(seed=0).select(range(n))
 
     def __split_validation(self, seed: int = 0):
         """Hold out half of the validation articles as a test split. Splitting by article keeps
