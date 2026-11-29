@@ -1,6 +1,5 @@
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 
 
 def scaled_dot_product_attention(q, k, v, mask=None):
@@ -39,7 +38,7 @@ class MultiHeadAttention(nn.Module):
         #  instead of by head  but q,k,v should be grouped by head
         return x.transpose(1, 2)                    # [batch, heads, T, d]
 
-    def forward(self, x: torch.Tensor, attention_mask: torch.Tensor = None, output_attentions: bool = False):
+    def forward(self, x: torch.Tensor, attention_mask: torch.Tensor = None):
         batch, T, _ = x.shape                 # [batch, T, emb_dim]
         q = self.separate_heads(self.W_q(x))  # [batch, heads, T, d]
         k = self.separate_heads(self.W_k(x))  # [batch, heads, T, d]
@@ -53,11 +52,7 @@ class MultiHeadAttention(nn.Module):
             # mask [batch, T] -> [batch, 1, 1, T], so it covers every head and row
             mask = attention_mask.to(device=x.device, dtype=torch.bool)[:, None, None, :]
         # all heads in one call: the heads dim is just another batch dim
-        if output_attentions:
-            projected_v, weights = scaled_dot_product_attention(q, k, v, mask)  # [batch, heads, T, d], [batch, heads, T, T]
-        else:
-            # same maths as above in one fused kernel, without materializing the weights
-            projected_v, weights = F.scaled_dot_product_attention(q, k, v, attn_mask=mask), None
+        projected_v, weights = scaled_dot_product_attention(q, k, v, mask)  # [batch, heads, T, d], [batch, heads, T, T]
         heads = [projected_v[:, h] for h in range(self.n_heads)]  # n_heads x [batch, T, d]
         z = torch.cat(heads, dim=-1)                               # Concat(head_1..head_h) -> [batch, T, emb_dim]
         return self.W_o(z), weights              # [batch, T, emb_dim], [batch, heads, T, T]

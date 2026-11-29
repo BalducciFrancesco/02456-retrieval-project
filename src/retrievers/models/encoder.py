@@ -121,7 +121,7 @@ class EncoderLayer(nn.Module):
     def forward(self, x, attention_mask=None, output_attentions=False):
 
         # Attention Part
-        attn_out, attn_weights = self.attn(x, attention_mask, output_attentions)
+        attn_out, attn_weights = self.attn(x, attention_mask)
         x = x + self.dropout(attn_out)
         x = self.norm1(x)
 
