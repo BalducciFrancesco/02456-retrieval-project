@@ -37,7 +37,7 @@ def main(cfg):
     ### Evaluate
     train_scores = Evaluate(train_relevancies, train_queries, k=cfg.top_k)
     val_scores = Evaluate(val_relevancies, val_queries, k=cfg.top_k)
-    test_scores = Evaluate(test_relevancies, test_queries, k=cfg.top_k)
+    test_scores = Evaluate(test_relevancies, test_queries, k=cfg.top_k) if test_queries else {}  # SQuAD has no test split
 
     print(pd.DataFrame({'train': train_scores, 'val': val_scores, 'test': test_scores}).T)
 

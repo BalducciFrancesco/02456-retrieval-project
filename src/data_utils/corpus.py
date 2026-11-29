@@ -1,6 +1,7 @@
 import os
 import shutil
 import json
+import random
 from datasets import Dataset, DatasetDict, load_from_disk
 from src.data_utils.query import Query
 from src.data_utils.download_retrieval_datasets import get_fiqa_dataset, get_squad_dataset
@@ -26,6 +27,21 @@ class Corpus:
             self.ds = load_from_disk(f'{base_dir}/{self.dataset_name}')
             with open(f'{base_dir}/{self.dataset_name}/relevant_ids.json', 'r') as f:
                 self.relevant_ids = json.load(f)
+
+        if 'test' not in self.ds and 'validation' in self.ds:  # SQuAD's test set is not public
+            self.__split_validation()
+
+    def __split_validation(self, seed: int = 0):
+        """Hold out half of the validation articles as a test split. Splitting by article keeps
+        questions on the same paragraph in one split, so no test passage is seen during training."""
+        val = self.ds['validation']
+        titles = sorted(set(val['title']))
+        random.Random(seed).shuffle(titles)
+        test_titles = set(titles[:len(titles) // 2])
+        is_test = [t in test_titles for t in val['title']]
+        self.ds = {**self.ds,
+                   'validation': val.select([i for i, t in enumerate(is_test) if not t]),
+                   'test': val.select([i for i, t in enumerate(is_test) if t])}
 
 
     @property
