@@ -1,7 +1,5 @@
 # 02456 Retrieval Project
 
-Starter code for information retrieval project work in the 02456 Deep Learning course (Fall 2026).
-
 ## Setup
 
 Requires Python 3.10+.
@@ -13,20 +11,25 @@ pip install -r requirements.txt
 ## Usage
 
 ```bash
-python main.py            # Run TF-IDF on FIQA
-python main.py top_k=20   # Override a config value
+python main.py retriever=tf_idf dataset=fiqa   # TF-IDF on FiQA
+python main.py retriever=bm25 dataset=squad    # BM25 on SQuAD
+python main.py retriever=dpr dataset=fiqa      # DPR: grid search, final training, attention maps
+python main.py retriever=bm25 top_k=20         # Override a config value
 ```
 
-This prints recall@k for the train, validation and test splits. Settings are managed with Hydra in `config/`.
+Bare `python main.py` runs the defaults in `config/fiqa_experiment.yaml` (DPR on SQuAD), which trains the full 16-configuration grid search and is slow on CPU.
+
+Each run prints recall@k, precision@k and MRR for the train, validation and test splits. Settings are managed with Hydra in `config/`; `seed` fixes the Python and PyTorch seeds.
 
 ## Structure
 
 ```
 config/           Experiment, dataset, retriever, and model settings.
-main.py           Runs retrieval using TF-IDF and a preliminary evaluation pipeline.
+main.py           Builds the selected retriever, evaluates it, and plots DPR attention maps.
 src/
 ├── data_utils/   Dataset loading, corpus, document and query classes.
-├── retrievers/   Retriever base class, TF-IDF, BM25 and DPR.
-├── training/     DPR loss and trainer.
-└── evaluation/   Recall metric.
+├── retrievers/   Retriever base class, TF-IDF, BM25, DPR and the Transformer encoder.
+├── training/     DPR grid search and contrastive training loop.
+├── evaluation/   Recall@k, Precision@k and MRR.
+└── analysis/     Attention map extraction and plotting.
 ```

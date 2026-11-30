@@ -1,5 +1,7 @@
 
+import random
 import hydra
+import torch
 import pandas as pd
 from src.data_utils.corpus import Corpus
 from src.retrievers.bm25 import BM25
@@ -12,6 +14,9 @@ from src.analysis.attention import report_dpr_attention
 
 @hydra.main(config_path='config', config_name='fiqa_experiment.yaml', version_base=None)
 def main(cfg):
+    random.seed(cfg.seed)
+    torch.manual_seed(cfg.seed)
+
     ### Load a dataset
     corpus = Corpus(dataset_name=cfg.dataset.name, base_dir=f'{cfg.base_path}/retrieval_data',
                     subsample=cfg.dataset.get('subsample'))
