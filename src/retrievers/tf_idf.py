@@ -91,9 +91,11 @@ class TFIDF(Retriever):
         docs = self.index.GetDocuments()
 
         for i, doc in enumerate(docs):
-            for key, value in self.GetDocumentTermCounts(doc).items():
+            counts = self.GetDocumentTermCounts(doc)
+            max_count = max(counts.values(), default=1)  # TF = f_ij / max_k f_kj
+            for key, value in counts.items():
                 j = self.term_to_index[key]
-                tfidf_matrix[i, j] = value * self.idf[key]
+                tfidf_matrix[i, j] = value / max_count * self.idf[key]
 
         return tfidf_matrix.tocsr()   # Convert to CSR format for efficient row slicing
     
