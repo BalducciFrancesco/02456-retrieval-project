@@ -37,6 +37,7 @@ class DPR(Retriever):
                 encoder.load_state_dict(torch.load(weights_path, map_location=self.cfg.device))
             else:
                 self.weights_loaded = False
+            encoder.eval()
             setattr(self, encoder_name, encoder)
 
     def Embed(self, encoder, texts: list[str]) -> torch.Tensor:
