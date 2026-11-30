@@ -23,6 +23,8 @@ def _heatmap(ax, m, tokens, title):
 def extract_attention(model, input_ids, attention_mask):
     """Attention maps for a batch, one [batch, heads, T, T] tensor per layer."""
     model.eval()  # dropout off
+    device = next(model.parameters()).device  # the trained encoders may live on the GPU
+    input_ids, attention_mask = input_ids.to(device), attention_mask.to(device)
     if isinstance(model, TransformerEncoder):
         _, maps = model(input_ids, attention_mask, output_attentions=True)
     else:  # BERT
@@ -71,6 +73,31 @@ def plot_attention(attentions, tokens, attention_mask, *, batch_index=0,
         path.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(path, dpi=160)
     return fig
+
+
+def report_dpr_attention(dpr, split, output_dir="outputs/attention"):
+    """Save the query encoder's attention figure of a trained DPR, so the figure always comes from
+    the same checkpoint as the scores of that run."""
+    plt.switch_backend("Agg")  # save to files only, no windows (also works on the cluster)
+    tokenizer = dpr.tokenizer
+    name = Path(dpr.index_path).stem  # the checkpoint's name: params + dataset
+
+    # 1. Pick one short question for the figure, so the token labels stay readable
+    example = split["question"][0]
+    for question in split["question"]:
+        if 8 <= len(tokenizer.tokenize(question)) <= 11:
+            example = question
+            break
+
+    # 2. Plot the query encoder's attention maps for that question
+    batch = tokenizer([example], truncation=True, max_length=MAX_LENGTH, return_tensors="pt")
+    maps = extract_attention(dpr.query_encoder, batch["input_ids"], batch["attention_mask"])
+    tokens = tokenizer.convert_ids_to_tokens(batch["input_ids"][0].tolist())
+    figure_path = Path(output_dir) / f"{name}.png"
+    fig = plot_attention(maps, tokens, batch["attention_mask"],
+                         title=f"Query encoder ({name})", output_path=figure_path)
+    plt.close(fig)
+    print(f"\nAttention of {name}\nExample: {example}\nFigure: {figure_path}")
 
 
 MODEL_NAME = "prajjwal1/bert-tiny"

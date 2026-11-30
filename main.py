@@ -7,6 +7,7 @@ from src.training.trainer import Trainer
 from src.retrievers.tf_idf import TFIDF
 from src.retrievers.utils import retrieveQueryAndGetRelevancies
 from src.evaluation.metrics import Evaluate
+from src.analysis.attention import report_dpr_attention
 
 
 @hydra.main(config_path='config', config_name='fiqa_experiment.yaml', version_base=None)
@@ -41,6 +42,10 @@ def main(cfg):
     test_scores = Evaluate(test_relevancies, test_queries, k=cfg.top_k) if test_queries else {}  # SQuAD has no test split
 
     print(pd.DataFrame({'train': train_scores, 'val': val_scores, 'test': test_scores}).T)
+
+    ### Attention maps of the model that was just scored
+    if cfg.retriever.method == "dpr" and corpus.test is not None:
+        report_dpr_attention(model, corpus.test)
 
 
 if __name__ == '__main__':
