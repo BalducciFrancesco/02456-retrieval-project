@@ -60,6 +60,7 @@ class Trainer:
             print("DPR training now...")
             self.fit(model.query_encoder, model.document_encoder, model.Embed, split, params["epochs"], params["lr"], params["batch_size"])
             model.SaveEncoders()
+            model.index.embeddings = None  # a saved index from older weights is stale: rebuild it
 
         model.BuildIndex()  # skips if already loaded from a saved index
         return model

@@ -6,6 +6,7 @@ defaults: # - folder: file.yaml to include under the "folder" named property of 
 
 device: cpu # cuda / cpu / mps
 base_path: "."
+seed: 0  # Python and PyTorch seed, so DPR runs are reproducible
 top_k: 10
 batch_size: 64  # texts per forward pass when embedding, and queries scored at once in Lookup
 
